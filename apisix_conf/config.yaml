@@ -1,0 +1,10 @@
+apisix:
+  node_listen: 8000
+
+deployment:
+  role: traditional
+  role_traditional:
+    config_provider: etcd
+  etcd:
+    host:
+      - "http://apisix-etcd:2379"
