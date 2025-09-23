@@ -1,0 +1,17 @@
+# Keycloak local data directory
+keycloak_data/
+
+# Docker volumes and data
+.env.local
+
+# IDE files
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.log
