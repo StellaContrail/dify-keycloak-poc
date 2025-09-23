@@ -44,7 +44,7 @@ routes:
       prometheus:
         disable: false
       proxy-rewrite:
-        uri: "/v1$uri"
+        regex_uri: ["/dify/v1/(.*)", "/v1/$1"]
         headers:
           set:
             "X-Request-ID": "$request_id"
@@ -78,7 +78,7 @@ routes:
       prometheus:
         disable: false
       proxy-rewrite:
-        uri: "/$uri"
+        regex_uri: ["/parsing/v1/(.*)", "/v1/$1"]
         headers:
           set:
             "X-Request-ID": "$request_id"
