@@ -30,6 +30,7 @@
 
 ## 4. シーケンス図
 
+### Keycloak を認証基盤にする場合
 ```mermaid
 sequenceDiagram
     autonumber
@@ -75,6 +76,75 @@ sequenceDiagram
         O-->>B: 302 Location: https://app.example.com/   (rd に基づく)
 
         %% 再アクセス
+        B->>N: GET https://app.example.com/ (Cookie付き)
+        N->>O: /oauth2/auth (Cookie付き)
+        O-->>N: 200 OK
+        N->>D: Proxy to Dify Upstream
+        D-->>N: 200 OK
+        N-->>B: 200 OK
+    end
+```
+
+### Entra ID を認証基盤にする場合
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser / API Client
+    participant N as NGINX (EXPOSE 443/TCP)<br/>app.example.com / auth.example.com
+    participant O as oauth2-proxy (内部コンテナ)
+    participant K as Keycloak (IdPブローカー, 内部コンテナ)
+    participant E as Entra ID (外部 IdP)
+    participant D as Dify Upstream (内部コンテナ)
+
+    %% 1) 初回アクセス
+    B->>N: GET https://app.example.com/
+    N->>O: internal /oauth2/auth
+
+    alt 認証済み
+        O-->>N: 200 OK (X-Auth-Request-* ヘッダ)
+        N->>D: Proxy to Dify Upstream
+        D-->>N: 200 OK
+        N-->>B: 200 OK
+    else 未認証
+        O-->>N: 401 Unauthorized
+        N-->>B: 302 Location: /oauth2/sign_in?rd=https://app.example.com/
+
+        %% 2) サインイン開始（oauth2-proxy）
+        B->>N: GET /oauth2/sign_in?rd=https://app.example.com/
+        N->>O: /oauth2/sign_in?rd=https://app.example.com/
+
+        %% 3) oauth2-proxy -> Keycloak (標準OIDC認可コード)
+        O-->>B: 302 → https://auth.example.com/realms/{realm}/protocol/openid-connect/auth?client_id=...&redirect_uri=https://app.example.com/oauth2/callback&scope=openid&response_type=code&state=...&nonce=...
+        B->>N: (nginx が受け, 内部で Keycloak にプロキシ)
+        N->>K: /protocol/openid-connect/auth ...
+
+        %% 4) Keycloak が Entra ID へ委譲（ブローカー）
+        K-->>B: 302 → https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize?client_id=...&redirect_uri=https://auth.example.com/realms/{realm}/broker/entra/endpoint&scope=openid%20profile&response_type=code&state=...&nonce=...
+        B->>E: GET /oauth2/v2.0/authorize?...
+
+        %% 5) Entra ID ログイン
+        E-->>B: Login page (Entra ID)
+        B->>E: Submit credentials
+        E-->>B: 302 Location: https://auth.example.com/realms/{realm}/broker/entra/endpoint?code=...
+
+        %% 6) Keycloak が Entra のコードを交換
+        B->>N: (nginx 経由で Keycloak にアクセス)
+        N->>K: /realms/{realm}/broker/entra/endpoint?code=...
+        K->>E: POST /oauth2/v2.0/token (authorization_code → tokens)
+        E-->>K: 200 { id_token, access_token }
+
+        %% 7) Keycloak -> oauth2-proxy 正規フロー継続
+        K-->>B: 302 Location: https://app.example.com/oauth2/callback?code=...
+        B->>N: GET /oauth2/callback?code=...
+        N->>O: /oauth2/callback?code=...
+        O->>K: POST /realms/{realm}/protocol/openid-connect/token (code 交換)
+        K-->>O: 200 { id_token, access_token }
+
+        %% 8) セッション確立と復帰
+        O-->>B: Set-Cookie oauth2_proxy=... (HttpOnly, Secure, SameSite)
+        O-->>B: 302 Location: https://app.example.com/ (rd に基づく)
+
+        %% 9) 再アクセス
         B->>N: GET https://app.example.com/ (Cookie付き)
         N->>O: /oauth2/auth (Cookie付き)
         O-->>N: 200 OK
