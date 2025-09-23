@@ -78,7 +78,7 @@ routes:
       prometheus:
         disable: false
       proxy-rewrite:
-        uri: "/v1$uri"
+        uri: "/$uri"
         headers:
           set:
             "X-Request-ID": "$request_id"
