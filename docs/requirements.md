@@ -94,19 +94,19 @@ Nginx、oauth2-proxy、Keycloak、Apache APISIX を組み合わせて、セキ�
 ## サービス別 URL 一覧
 
 
-| サービス名            | 種別  | URL（例：テナント=contoso の場合）                      | 認証方式                             | 備考                                |
+| サービス名            | 種別  | URL                                          | 認証方式                             | 備考                                |
 | ---------- | --- | ------------- | ------------- | ------------- |
-| **Dify**         | UI  | `https://contoso-ui.aaa.com/dify/...`        | Cookie (oauth2-proxy + Keycloak) | SSE 対応あり                       |
-|                  | API | `https://contoso-api.aaa.com/dify/v1/...`    | **Dify API Key**                 | APISIXではWAF/RateLimit/ログのみ、OIDCなし |
-| **Parsing Tool** | UI  | `https://contoso-ui.aaa.com/parsing/...`     | Cookie (oauth2-proxy + Keycloak) | —                                 |
-|                  | API | `https://contoso-api.aaa.com/parsing/v1/...` | **OIDC (JWT, Keycloak)**         | Bearer トークン必須                     |
-| **認証基盤**         | UI  | `https://contoso-auth.aaa.com/realms/{env}/...`   | —                                | Keycloak 管理コンソール/認可エンドポイント        |
+| **Dify**         | UI  | `https://app.example.com/...`                | Cookie (oauth2-proxy + Keycloak) | SSE 対応あり                       |
+|                  | API | `https://app.example.com/v1/...`             | **Dify API Key**                 | nginx経由でDify Upstreamへ          |
+| **Parsing Tool** | UI  | `https://app.example.com/parsing/...`        | Cookie (oauth2-proxy + Keycloak) | —                                 |
+|                  | API | `https://app.example.com/parsing/v1/...`     | **OIDC (JWT, Keycloak)**         | APISIX経由でJWT検証、Bearer トークン必須     |
+| **認証基盤**         | UI  | `https://auth.example.com/realms/master/...` | —                                | Keycloak 管理コンソール/認可エンドポイント        |
 
 ### ポイント
 
-* UI は **`{tenant}-ui.aaa.com/{service}/...`** で統一
-* API は **`{tenant}-api.aaa.com/{service}/v1/...`** で統一
+* UI は **`app.example.com/{service}/...`** で統一
+* API は **`app.example.com/{service}/v1/...`** で統一
 * バージョンは API パス直下に `/v1` を置き、破壊的変更時のみ `/v2` へ昇格
 * 認証方式を URL ごとに明確化（Cookie / OIDC JWT / Dify API Key）
-* Keycloak は共通 `auth.aaa.com` ドメインにまとめる
-* UI 向け Cookie が API へも送られてしまうリスクがあるため、UI: `dify/...`, API: `dify/api/v1/...` の区分けはしない。
+* Keycloak は専用ドメイン `auth.example.com` を使用
+* UI 向け Cookie が API へも送られてしまうリスクがあるため、UI と API を同一ドメインで統一する。

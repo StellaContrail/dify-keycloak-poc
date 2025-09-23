@@ -1,10 +1,102 @@
 apisix:
-  node_listen: 8000
+  node_listen: 9080
+  extra_lua_path: ""
+  extra_lua_cpath: ""
 
 deployment:
-  role: traditional
-  role_traditional:
-    config_provider: etcd
-  etcd:
-    host:
-      - "http://apisix-etcd:2379"
+  role: data_plane
+  role_data_plane:
+    config_provider: yaml
+
+plugins:
+  - cors
+  - limit-req
+  - limit-conn
+  - jwt-auth
+  - openid-connect
+  - prometheus
+  - proxy-rewrite
+  - response-rewrite
+  - request-id
+  - fault-injection
+  - serverless-pre-function
+  - serverless-post-function
+
+routes:
+  # Dify API routes (API Key authentication only)
+  - id: dify-api
+    uris:
+      - "/dify/v1/*"
+    upstream:
+      type: roundrobin
+      nodes:
+        "mock-dify:80": 1
+    plugins:
+      limit-req:
+        rate: 120
+        burst: 50
+        time_window: 60
+        rejected_code: 429
+        rejected_msg: "Too Many Requests"
+        key: "remote_addr"
+      request-id:
+        include_in_response: true
+      prometheus:
+        disable: false
+      proxy-rewrite:
+        uri: "/v1$uri"
+        headers:
+          set:
+            "X-Request-ID": "$request_id"
+
+  # Parsing Tool API routes (JWT authentication required)
+  - id: parsing-tool-api
+    uris:
+      - "/parsing/v1/*"
+    upstream:
+      type: roundrobin
+      nodes:
+        "mock-parsing-tool-api:8000": 1
+    plugins:
+      openid-connect:
+        client_id: "parsing-tool-api"
+        client_secret: "parsing-tool-secret"
+        discovery: "http://keycloak:8080/realms/master/.well-known/openid_configuration"
+        bearer_only: true
+        realm: "master"
+        introspection_endpoint_auth_method: "client_secret_post"
+        ssl_verify: false
+      limit-req:
+        rate: 120
+        burst: 50
+        time_window: 60
+        rejected_code: 429
+        rejected_msg: "Too Many Requests"
+        key: "remote_addr"
+      request-id:
+        include_in_response: true
+      prometheus:
+        disable: false
+      proxy-rewrite:
+        uri: "/v1$uri"
+        headers:
+          set:
+            "X-Request-ID": "$request_id"
+
+upstreams:
+  - id: dify-upstream
+    type: roundrobin
+    nodes:
+      "mock-dify:80": 1
+    timeout:
+      connect: 6
+      send: 6
+      read: 6
+  - id: parsing-tool-upstream
+    type: roundrobin
+    nodes:
+      "mock-parsing-tool-api:8000": 1
+    timeout:
+      connect: 6
+      send: 6
+      read: 6

@@ -1,14 +1,24 @@
-include:
-  - dify/docker/docker-compose.yaml
-
 services:
+  # Mock Dify service since submodule is not initialized
+  mock-dify:
+    image: nginx:alpine
+    container_name: mock-dify
+    ports:
+      - "3000:80"
+    networks:
+      - backend
+    volumes:
+      - type: tmpfs
+        target: /usr/share/nginx/html
+    command: >
+      sh -c "echo '<h1>Mock Dify Service</h1><p>This is a placeholder for the Dify application.</p>' > /usr/share/nginx/html/index.html && nginx -g 'daemon off;'"
   keycloak:
     image: quay.io/keycloak/keycloak:24.0.4
     environment:
       - KEYCLOAK_ADMIN=admin
       - KEYCLOAK_ADMIN_PASSWORD=admin
       - KC_HEALTH_ENABLED=true
-      - KC_HOSTNAME=contoso-auth.aaa.com
+      - KC_HOSTNAME=auth.example.com
     command: start-dev
     ports:
       - "8080:8080"
@@ -33,20 +43,24 @@ services:
       - OAUTH2_PROXY_EMAIL_DOMAINS=*
       # Should be accessible from the container and the host machine
       # Cannot be localhost because it accesses Keycloak from within the container
-      - OAUTH2_PROXY_OIDC_ISSUER_URL=http://contoso-auth.aaa.com:8080/realms/master
+      - OAUTH2_PROXY_OIDC_ISSUER_URL=http://auth.example.com:8080/realms/master
       # Should match the redirect URL configured in Keycloak
       # Should be accessible from the browser
-      - OAUTH2_PROXY_REDIRECT_URL=http://contoso-ui.aaa.com/oauth2/callback
+      - OAUTH2_PROXY_REDIRECT_URL=http://app.example.com/oauth2/callback
       - OAUTH2_PROXY_REVERSE_PROXY=true
       - OAUTH2_PROXY_SCOPE=openid email profile
-      # for HTTP
+      # Cookie security settings as per design.md
       - OAUTH2_PROXY_COOKIE_SECURE=false
-      - OAUTH2_PROXY_SESSION_COOKIE_MINIMAL=true
+      - OAUTH2_PROXY_COOKIE_HTTPONLY=true
+      - OAUTH2_PROXY_COOKIE_SAMESITE=lax
+      - OAUTH2_PROXY_COOKIE_EXPIRE=1h
+      - OAUTH2_PROXY_COOKIE_REFRESH=30m
+      - OAUTH2_PROXY_ALLOWED_REDIRECT_DOMAINS=app.example.com
     depends_on:
       keycloak:
         condition: service_healthy
     extra_hosts:
-      - "contoso-auth.aaa.com:host-gateway"
+      - "auth.example.com:host-gateway"
     ports:
       - "4180:4180"
     networks:
@@ -71,6 +85,8 @@ services:
       - APISIX_STAND_ALONE=true
     ports:
       - "9080:9080"
+    volumes:
+      - ./apisix_conf/config.yaml:/usr/local/apisix/conf/config.yaml:ro
     depends_on:
       - keycloak
     networks:
@@ -85,7 +101,7 @@ services:
     networks:
       - backend
     environment:
-      - API_URL=http://mock-nginx/parsing-tool-api
+      - API_URL=http://apisix:9080/parsing/v1
 
   mock-parsing-tool-api:
     build:
